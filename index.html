@@ -21,6 +21,36 @@
         #game svg {
             filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
         }
+        /* Botones de Quick Save / Quick Load en el navegador */
+        #quick-save-btn,
+        #quick-load-btn {
+            display: none;
+            position: fixed;
+            bottom: 16px;
+            z-index: 9998;
+            padding: 9px 12px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #ffffff;
+            background: rgba(20, 20, 20, 0.88);
+            border: 1.5px solid rgba(255, 255, 255, 0.85);
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #quick-save-btn {
+            left: 16px;
+        }
+        #quick-load-btn {
+            left: 78px;
+        }
+        #quick-save-btn:active,
+        #quick-load-btn:active {
+            transform: scale(0.96);
+            background: #d32f2f;
+        }
         #access-box {
             display: none;
             position: fixed;
@@ -120,6 +150,8 @@
     </div>
 
     <button id="start-btn" onclick="startGame()">▶ JUGAR</button>
+    <button id="quick-save-btn" type="button" onclick="quickSaveNavegador()">SAVE</button>
+    <button id="quick-load-btn" type="button" onclick="quickLoadNavegador()">LOAD</button>
     <div id="game" style="display:none;"></div>
 
     <script>
@@ -129,6 +161,84 @@
                     .then((reg) => console.log('Service Worker registrado con éxito:', reg.scope))
                     .catch((err) => console.error('Error al registrar el Service Worker:', err));
             });
+        }
+
+        const QUICK_SAVE_KEY = "gbc_verde_quick_save_v1";
+
+        function guardarEnIndexedDB(key, valor) {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open("PoketiendaQuickSaves", 1);
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore("saves");
+                };
+                req.onsuccess = () => {
+                    const tx = req.result.transaction("saves", "readwrite");
+                    tx.objectStore("saves").put(valor, key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => reject(tx.error);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function leerDeIndexedDB(key) {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open("PoketiendaQuickSaves", 1);
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore("saves");
+                };
+                req.onsuccess = () => {
+                    const tx = req.result.transaction("saves", "readonly");
+                    const getReq = tx.objectStore("saves").get(key);
+                    getReq.onsuccess = () => resolve(getReq.result);
+                    getReq.onerror = () => reject(getReq.error);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function quickSaveNavegador() {
+            const emu = window.EJS_emulator;
+            const gm = emu && emu.gameManager;
+
+            let estado = null;
+            if (gm && typeof gm.getState === "function") {
+                estado = gm.getState();
+            } else if (emu && typeof emu.saveState === "function") {
+                estado = emu.saveState();
+            }
+
+            if (estado !== null && estado !== undefined) {
+                await guardarEnIndexedDB(QUICK_SAVE_KEY, estado);
+                console.log("Quick Save guardado en navegador:", QUICK_SAVE_KEY);
+                return;
+            }
+
+            console.warn("Quick Save: este build no expuso getState()/saveState() con retorno directo.", {
+                emuProto: emu ? Object.getOwnPropertyNames(Object.getPrototypeOf(emu)) : [],
+                gmProto: gm ? Object.getOwnPropertyNames(Object.getPrototypeOf(gm)) : []
+            });
+        }
+
+        async function quickLoadNavegador() {
+            const emu = window.EJS_emulator;
+            const gm = emu && emu.gameManager;
+            const estado = await leerDeIndexedDB(QUICK_SAVE_KEY);
+
+            if (!estado) {
+                console.warn("Quick Load: no hay guardado previo en el navegador.");
+                return;
+            }
+
+            if (gm && typeof gm.loadState === "function") {
+                gm.loadState(estado);
+                console.log("Quick Load aplicado desde navegador.");
+            } else if (emu && typeof emu.loadState === "function") {
+                emu.loadState(estado);
+                console.log("Quick Load aplicado desde navegador.");
+            } else {
+                console.warn("Quick Load: no se encontró loadState en gameManager/emu.");
+            }
         }
 
         function estilizarBotonMenuEmulador() {
@@ -160,6 +270,8 @@
         function startGame() {
             document.getElementById('start-btn').style.display = 'none';
             document.getElementById('game').style.display = 'block';
+            document.getElementById('quick-save-btn').style.display = 'block';
+            document.getElementById('quick-load-btn').style.display = 'block';
             estilizarBotonMenuEmulador();
 
             window.EJS_player = "#game";
