@@ -21,31 +21,6 @@
         #game svg {
             filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
         }
-        /* Botón flotante FAST lejos del botón de menú */
-        #fast-toggle-btn {
-            display: none;
-            position: fixed;
-            bottom: 16px;
-            right: 16px;
-            z-index: 9998;
-            padding: 10px 14px;
-            font-size: 13px;
-            font-weight: bold;
-            letter-spacing: 0.5px;
-            color: #ffffff;
-            background: rgba(20, 20, 20, 0.88);
-            border: 1.5px solid rgba(255, 255, 255, 0.85);
-            border-radius: 8px;
-            cursor: pointer;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
-            user-select: none;
-            -webkit-user-select: none;
-        }
-        #fast-toggle-btn.activo {
-            background: #d32f2f;
-            border-color: #ffffff;
-            box-shadow: 0 0 12px rgba(211, 47, 47, 0.9);
-        }
         #access-box {
             display: none;
             position: fixed;
@@ -145,7 +120,6 @@
     </div>
 
     <button id="start-btn" onclick="startGame()">▶ JUGAR</button>
-    <button id="fast-toggle-btn" type="button" onclick="alternarFastForward()">FAST: OFF</button>
     <div id="game" style="display:none;"></div>
 
     <script>
@@ -155,31 +129,6 @@
                     .then((reg) => console.log('Service Worker registrado con éxito:', reg.scope))
                     .catch((err) => console.error('Error al registrar el Service Worker:', err));
             });
-        }
-
-        let fastForwardActivo = false;
-
-        function aplicarEstadoFastForward(activar) {
-            fastForwardActivo = activar;
-            const btn = document.getElementById("fast-toggle-btn");
-            if (btn) {
-                btn.textContent = activar ? "FAST: ON" : "FAST: OFF";
-                btn.classList.toggle("activo", activar);
-            }
-
-            const emu = window.EJS_emulator;
-            if (!emu) return;
-
-            if (typeof emu.setFastForwardRatio === "function") {
-                emu.setFastForwardRatio(activar ? 2 : 1);
-            }
-            if (typeof emu.simulateInput === "function") {
-                emu.simulateInput(0, 27, activar ? 1 : 0);
-            }
-        }
-
-        function alternarFastForward() {
-            aplicarEstadoFastForward(!fastForwardActivo);
         }
 
         function estilizarBotonMenuEmulador() {
@@ -211,7 +160,6 @@
         function startGame() {
             document.getElementById('start-btn').style.display = 'none';
             document.getElementById('game').style.display = 'block';
-            document.getElementById('fast-toggle-btn').style.display = 'block';
             estilizarBotonMenuEmulador();
 
             window.EJS_player = "#game";
@@ -220,19 +168,9 @@
             window.EJS_gameName = "Pokemon Verde";
             window.EJS_pathtodata = "data/";
             window.EJS_startOnLoaded = true;
-            window.EJS_saveStateLocation = "browser";
-            window.EJS_Buttons = {
-                saveState: true,
-                loadState: true
-            };
 
             var script = document.createElement('script');
             script.src = "data/loader.js";
-            script.onload = () => {
-                setTimeout(() => {
-                    console.log("EJS_emulator disponible:", window.EJS_emulator);
-                }, 1500);
-            };
             document.body.appendChild(script);
         }
     </script>
