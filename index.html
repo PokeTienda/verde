@@ -46,7 +46,8 @@
             width: 100%;
             box-sizing: border-box;
             padding: 12px;
-            font-size: 16px;
+            font-size: 18px;
+            letter-spacing: 2px;
             text-align: center;
             text-transform: uppercase;
             border-radius: 8px;
@@ -106,21 +107,18 @@
     </style>
 </head>
 <body>
-    <!-- Pantalla de validación por única vez -->
     <div id="access-box">
         <h2>Acceso Pokemon Verde</h2>
-        <p>Ingresa tu código de un solo uso:</p>
-        <input id="code-input" type="text" placeholder="Ej: PKT-1001-3" autocomplete="off" />
+        <p>Ingresa tu código de 6 caracteres:</p>
+        <input id="code-input" type="text" maxlength="6" placeholder="Ej: 1001A9" autocomplete="off" />
         <button id="code-btn" type="button">Validar código</button>
         <div id="code-error"></div>
     </div>
 
-    <!-- Tu botón y contenedor del juego -->
     <button id="start-btn" onclick="startGame()">▶ JUGAR</button>
     <div id="game" style="display:none;"></div>
 
     <script>
-        // Registro del Service Worker para habilitar el juego offline
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js')
@@ -157,13 +155,13 @@
             storageBucket: "poketienda-nfc.firebasestorage.app",
             messagingSenderId: "2913252367",
             appId: "1:2913252367:web:6bd3c783cec3faa5c1f7a"
-        };[cite: 3]
+        };
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
         const STORAGE_KEY = "gbc_verde_acceso_ok";
-        const SECRETO_INTERNO = "POKE-SECRETO-2026"; // Cambia esto por tu secreto propio
+        const SECRETO_INTERNO = "TU-SECRETO-AQUI"; // Mismo secreto que en el generador
 
         const accessBox = document.getElementById("access-box");
         const startBtn = document.getElementById("start-btn");
@@ -171,19 +169,19 @@
         const codeBtn = document.getElementById("code-btn");
         const codeError = document.getElementById("code-error");
 
-        function calcularDigitoVerificador(cuerpo, secreto) {
-            const texto = `${cuerpo}:${secreto}`;
-            let suma = 0;
-            for (let i = 0; i < texto.length; i++) {
-                suma = (suma * 31 + texto.charCodeAt(i)) % 10;
-            }
-            return String(suma);
+        async function calcularFirma2Chars(base, secreto) {
+            const data = new TextEncoder().encode(`VERDE:${base}:${secreto}`);
+            const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+            const bytes = new Uint8Array(hashBuffer);
+            const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+            return hex.slice(0, 2);
         }
 
-        function esFormatoValido(codigo) {
-            const match = /^PKT-(\d{4})-(\d)$/.exec(codigo);
+        async function esCodigoValido(codigo) {
+            const match = /^([0-9]{4})([0-9A-F]{2})$/.exec(codigo);
             if (!match) return false;
-            return match[2] === calcularDigitoVerificador(match[1], SECRETO_INTERNO);
+            const firmaEsperada = await calcularFirma2Chars(match[1], SECRETO_INTERNO);
+            return match[2] === firmaEsperada;
         }
 
         function habilitarBotonJugar() {
@@ -200,7 +198,8 @@
             const codigo = codeInput.value.trim().toUpperCase();
             codeError.style.display = "none";
 
-            if (!esFormatoValido(codigo)) {
+            const valido = await esCodigoValido(codigo);
+            if (!valido) {
                 mostrarError("Código incorrecto. Revisa e inténtalo de nuevo.");
                 return;
             }
@@ -228,7 +227,7 @@
                 if (error.message === "YA_USADO") {
                     mostrarError("Este código ya fue utilizado.");
                 } else {
-                    mostrarError("Error al conectar con Firestore. Verifica tus reglas o conexión.");
+                    mostrarError("Error al validar el código. Verifica Firestore o conexión.");
                 }
             } finally {
                 codeBtn.disabled = false;
@@ -241,7 +240,6 @@
             if (e.key === "Enter") validarYQuemarCodigo();
         });
 
-        // Al abrir la página: si ya validó antes en este navegador, muestra ▶ JUGAR directo
         if (localStorage.getItem(STORAGE_KEY) === "ok") {
             habilitarBotonJugar();
         } else {
